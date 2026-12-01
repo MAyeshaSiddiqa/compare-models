@@ -6,6 +6,10 @@ A runnable Inference Engine comparison workbench for model-selection decisions. 
 
 Open http://localhost:8080. Start with the Workato-inspired ticket rule. Select at least two eligible models and run a comparison. Use **Pick my models** to choose models yourself or **Suggest models** to preselect recommended candidates for the prompt. Replay answers come from authored fixtures (no real-model performance or billing claims); live mode accepts arbitrary prompts and uses your inference key.
 
+**Reproducibility note**
+- Replay mode is fully reproducible with no secrets.
+- Live integration is reproducible with credentials (`DO_INFERENCE_KEY` and `REVIEW_PASSWORD`).
+
 For interview reviewers: see [Design choices, tradeoffs, and roadmap](docs/interview-notes.md).
 
 ![Runtime architecture](docs/architecture.png)
