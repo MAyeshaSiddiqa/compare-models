@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare Models · Serverless Inference</title>
+<link rel="stylesheet" href="/style.css">
+<body>
+  <header class="topbar">
+    <strong class="brand">DigitalOcean Inference Lab</strong>
+    <span id="mode"></span>
+  </header>
+
+  <main class="layout">
+    <aside class="rail">
+      <p class="rail-title">Inference Engine</p>
+      <p class="rail-sub">Model comparison workspace</p>
+      <div class="rail-chip">Serverless Inference</div>
+    </aside>
+
+    <section class="content">
+      <section class="hero">
+        <p class="eyebrow">Get Started With Serverless Inference</p>
+        <h1>Compare models side-by-side for one prompt.</h1>
+        <p class="intro">Choose from the latest DigitalOcean catalog profile, shortlist candidates, and inspect quality, latency, and cost signals in one run.</p>
+      </section>
+
+      <section id="setup">
+        <label for="preset">Example workload</label>
+        <select id="preset"></select>
+
+        <p>
+          <label for="prompt">Your prompt</label>
+          <textarea id="prompt" rows="4"></textarea>
+        </p>
+
+        <small id="counting"></small>
+        <small id="catalogMeta"></small>
+        <div class="actions mode-buttons" role="group" aria-label="Model selection mode">
+          <button id="pick" type="button">Pick my models</button>
+          <button id="guide" type="button">Suggest models</button>
+        </div>
+        <small id="selectionState" role="status">Pick my models is active. Review eligible models and select at least two to run.</small>
+
+        <details id="prefs">
+          <summary>Comparison priorities</summary>
+          <fieldset>
+            <label>Quality <input type="number" id="quality" min="0" max="100" value="100"></label>
+            <label>Cost <input type="number" id="cost" min="0" max="100" value="0"></label>
+            <label>Speed <input type="number" id="speed" min="0" max="100" value="0"></label>
+          </fieldset>
+          <small>Relative weights, 0–100. Half credit at $0.01 estimated cost or 1 second measured latency. Missing evidence is labeled.</small>
+        </details>
+
+        <h2>Model selection</h2>
+        <p id="coverage"></p>
+        <label>Search catalog <input id="search" type="search"></label>
+        <div id="models"></div>
+        <div id="missing" hidden>
+          <label>Optional use case <input id="useCase" maxlength="500"></label>
+          <button id="request" class="secondary">Request this model</button>
+        </div>
+        <p id="ack" role="status"></p>
+
+        <div class="actions">
+          <button id="run">Run comparison</button>
+          <small id="hint"></small>
+        </div>
+      </section>
+
+      <p id="error" role="alert"></p>
+
+      <section id="results" hidden>
+        <h2>Comparison</h2>
+        <p id="status" role="status"></p>
+        <div id="runHealth" class="health-strip" hidden>
+          <small id="runTrace"></small>
+          <small id="runMode"></small>
+          <small id="runCapacity"></small>
+        </div>
+        <button id="stop" class="secondary">Stop run</button>
+        <div id="cards"></div>
+        <div class="actions">
+          <label>Preference <select id="winner"></select></label>
+          <button id="feedback">Save ratings and preference</button>
+          <button id="export" class="secondary">Export run</button>
+        </div>
+      </section>
+    </section>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

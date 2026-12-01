@@ -1,0 +1,7 @@
+digraph comparison {
+ graph [rankdir=TB,bgcolor="white",nodesep=.28,ranksep=.35,pad=.20];
+ node [shape=box,style="rounded,filled",fillcolor="#eef6ff",fontname="DejaVu Sans",fontsize=12,color="#527799"];
+ edge [color="#557085"];
+ prompt[label="Browser: prompt + priorities"]; registry[label="Catalog profiles + project model IDs"]; eligibility[label="Access, text capability and context"]; pick[label="Pick models"]; guide[label="Recommend candidates"]; evidence[label="Versioned workflow outcomes"]; run[label="Revalidate and queue selected models"]; provider[label="DigitalOcean chat completions"]; replay[label="Synthetic replay"]; cards[label="Stream into independent model cards"]; feedback[label="Opt-in ratings / SQLite"]; export[label="Local comparison export"];
+ prompt->eligibility;registry->eligibility;eligibility->pick;eligibility->guide;evidence->guide;pick->run;guide->run;run->provider;run->replay;provider->cards;replay->cards;cards->feedback;cards->export;
+}
