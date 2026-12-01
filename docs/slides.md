@@ -21,6 +21,7 @@ Use this as speaker notes or convert to your preferred slide tool.
 ## Slide 3 - User Experience
 - Prompt input and model eligibility checks.
 - Pick my models or Suggest models shortlist.
+- Deterministic "Why these models" evidence panel explains ranking under current weights.
 - Streaming side-by-side outputs with per-model statuses.
 - Optional feedback capture for learning loop.
 

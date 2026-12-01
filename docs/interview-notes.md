@@ -30,6 +30,7 @@ Customers face model-selection uncertainty ("Model FOMO"): they want confidence 
 - **Choice**: expose quality/cost/speed weighting with explicit "measured vs unmeasured" behavior.
 - **Benefit**: users understand why a model is suggested and where evidence is weak.
 - **Tradeoff**: recommendation quality depends on evidence freshness and suite coverage; unknowns are surfaced rather than hidden.
+- **Implementation detail**: the UI now renders a deterministic **Why these models** panel using structured explanation fields (constraint pass, evidence coverage, signal breakdown, weight impact, rank reason).
 
 ### 4) Catalog Source Strategy
 - **Choice**: parse public DigitalOcean docs for model/pricing context at startup, with static fallback.
@@ -46,6 +47,7 @@ Customers face model-selection uncertainty ("Model FOMO"): they want confidence 
 - Structured JSON lifecycle logs for start, per-model completion/failure, and done.
 - Failure classification (`timeout`, `rate_limited`, `network_error`, `upstream_error`, `canceled`) for clearer user messaging and operator triage.
 - Config metadata includes catalog source/fallback status and operational limits.
+- Recommendation payloads include deterministic explanation metadata that is visible in UI and export JSON for reviewer traceability.
 
 ## Why These Choices Fit a Time-Boxed PoC
 - They increase confidence without adding heavy infrastructure dependencies.

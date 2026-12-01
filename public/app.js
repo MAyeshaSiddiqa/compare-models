@@ -7,11 +7,50 @@ function failureLabel(kind,message){
  const prefix={timeout:'Timed out',rate_limited:'Rate limited',network_error:'Network issue',upstream_error:'Provider failed',canceled:'Canceled'}[kind]??'Failed';
  return prefix+(message?': '+message:'');
 }
+const scoreLabel=n=>Number.isFinite(n)?n.toFixed(3):'unmeasured';
+const modeLabel=kind=>({quality:'Quality-dominant',cost:'Cost-dominant',speed:'Speed-dominant',balanced:'Balanced priorities'})[kind]??'Constraint-driven';
 async function post(path,body,signal){
  const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal});
  if(!r.ok)throw Error((await r.json()).error);return r;
 }
 function weights(){return ['quality','cost','speed'].map(id=>Number(el(id).value));}
+function renderWhyModels(){
+ const panel=el('whyPanel'),cards=el('whyCards');
+ cards.replaceChildren();
+ if(!inspection?.ranking?.length){panel.hidden=true;return;}
+ const [wq,wc,ws]=weights();
+ el('whySummary').textContent='Based on your priorities: Quality '+wq+' · Cost '+wc+' · Speed '+ws;
+ const top=inspection.ranking.slice(0,Math.min(3,inspection.ranking.length));
+ for(const [idx,rank] of top.entries()){
+  const model=inspection.models.find(m=>m.id===rank.id);
+  const explain=rank.explanation??{};
+  const card=node('article','');card.className='why-card';
+  const title=node('div','');title.className='title-row';
+  title.append(node('strong','#'+(idx+1)+' '+(model?.name??rank.id)),node('small','Score '+scoreLabel(rank.score)));
+  const badges=node('div','');badges.className='why-badges';
+  const evidence=explain.evidence_coverage?.measured
+   ?'Evidence '+explain.evidence_coverage.passed+'/'+explain.evidence_coverage.total
+   :'Evidence unmeasured';
+  for(const [label,warn] of [
+   [explain.constraint_pass?.ok===false?'Ineligible':'Eligible',explain.constraint_pass?.ok===false],
+   [evidence,!explain.evidence_coverage?.measured],
+   [modeLabel(explain.weight_impact?.dominant),explain.weight_impact?.dominant==='balanced']
+  ]){const badge=node('span',label);badge.className='badge'+(warn?' warn':'');badges.append(badge);}
+  const bullets=node('ul','');
+  const points=[
+   explain.constraint_pass?.reason&&'Constraints: '+explain.constraint_pass.reason,
+   explain.evidence_coverage?.measured
+    ?'Quality evidence: '+explain.evidence_coverage.passed+'/'+explain.evidence_coverage.total+' checks passed'
+    :`Quality evidence: ${explain.evidence_coverage?.reason??'unmeasured'}`,
+   explain.missing_signals?.length?'Missing weighted signals: '+explain.missing_signals.join(', '):null,
+   explain.rank_reason??rank.reason
+  ].filter(Boolean);
+  for(const text of points){const li=node('li',text);bullets.append(li);}
+  card.append(title,badges,bullets);
+  cards.append(card);
+ }
+ panel.hidden=false;
+}
 function renderModels(){
  const q=el('search').value.trim().toLowerCase();const ms=inspection?.models??[];
  const ordered=guided&&inspection?[...inspection.ranking.map(r=>ms.find(m=>m.id===r.id)),...ms.filter(m=>m.status!=='pass')]:ms;
@@ -57,7 +96,7 @@ function updateSelectionButtons(){
  else el('selectionState').textContent='Pick my models is active. Review eligible models and choose at least two.';
 }
 async function inspect(useGuide){
- const seq=++version;guided=useGuide;inspection=null;inspecting=true;el('models').replaceChildren();el('missing').hidden=true;updateRun();updateSelectionButtons();el('error').textContent='';
+ const seq=++version;guided=useGuide;inspection=null;inspecting=true;el('models').replaceChildren();el('missing').hidden=true;el('whyPanel').hidden=true;updateRun();updateSelectionButtons();el('error').textContent='';
  try{
   const data=await (await post('inspect',{prompt:el('prompt').value,weights:weights()})).json();
   if(seq!==version)return;inspection=data;const ids=data.ranking.map(r=>r.id);
@@ -65,11 +104,12 @@ async function inspect(useGuide){
   else for(const id of checked)if(!ids.includes(id))checked.delete(id);
   el('coverage').textContent=ids.length+' eligible of '+data.models.length+' catalog models'+(guided?' · '+Math.min(3,ids.length)+' suggested · '+data.task:'');
   renderModels();
+  renderWhyModels();
  }catch(e){if(seq===version)el('error').textContent=e.message;}
  finally{if(seq===version){inspecting=false;updateSelectionButtons();}}
 }
 el('pick').onclick=()=>inspect(false);el('guide').onclick=()=>inspect(true);
-function invalidate(){version++;inspection=null;el('models').replaceChildren();el('coverage').textContent='Review the selection for this prompt.';el('missing').hidden=true;updateRun();updateSelectionButtons();}
+function invalidate(){version++;inspection=null;el('models').replaceChildren();el('coverage').textContent='Review the selection for this prompt.';el('missing').hidden=true;el('whyPanel').hidden=true;updateRun();updateSelectionButtons();}
 el('prompt').oninput=invalidate;el('prefs').oninput=invalidate;
 el('preset').onchange=()=>{el('prompt').value=config.presets[el('preset').selectedIndex].prompt;inspect(guided);};
 el('search').oninput=()=>{requestId=null;el('ack').textContent='';if(inspection)renderModels();};
@@ -92,7 +132,7 @@ async function compare(){
  el('results').hidden=false;el('cards').replaceChildren();el('error').textContent='';el('status').textContent='Comparison in progress';el('setup').inert=true;
  el('runHealth').hidden=true;el('runTrace').textContent='';el('runMode').textContent='';el('runCapacity').textContent='';
  el('export').disabled=el('feedback').disabled=true;el('stop').disabled=false;
- const ids=[...checked];trial={prompt:el('prompt').value,mode:config.mode,weights:weights(),guided,ranking:inspection.ranking,rows:{},two_answers_ms:null};
+ const ids=[...checked];trial={prompt:el('prompt').value,mode:config.mode,weights:weights(),guided,ranking:inspection.ranking,explanations:inspection.ranking.map(({id,explanation,score,reason})=>({id,score,reason,explanation})),rows:{},two_answers_ms:null};
  el('winner').replaceChildren(new Option('Abstain','abstain'));
  for(const id of ids){createCard(id);trial.rows[id]={state:'queued',answer:''};}
  let successes=0,ended=false;

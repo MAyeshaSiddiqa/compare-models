@@ -142,6 +142,52 @@ export function eligibility(model,count){
  if(count>15000||count+settings.max_tokens>model.context)return ['fail','Input or context budget exceeded'];
  return ['pass','Access, text chat and context verified'];
 }
+function dominantWeight(weights){
+ const labels=['quality','cost','speed'];
+ const max=Math.max(...weights);
+ if(max<=0)return 'none';
+ const leaders=labels.filter((_,i)=>weights[i]===max&&weights[i]>0);
+ return leaders.length===1?leaders[0]:'balanced';
+}
+function explanationFor({model,rows,passes,quality,elapsed,cost,values,weights,covered}){
+ const missingSignals=[
+  weights[0]&&quality===null?'quality':null,
+  weights[1]&&cost===null?'cost':null,
+  weights[2]&&elapsed===null?'speed':null
+ ].filter(Boolean);
+ const measured=rows.length>0;
+ const dominant=dominantWeight(weights);
+ const rankReason=measured
+  ?`${passes}/${rows.length} workflow checks passed; ${dominant==='balanced'?'multiple priorities':'ranking influenced mostly by '+dominant}.`
+  :`Task quality evidence is unmeasured; ranking uses compatible available signals.`;
+ return {
+  constraint_pass:{
+   ok:model.status==='pass',
+   reason:model.reason,
+   tokens:model.tokens,
+   context:model.context
+  },
+  evidence_coverage:measured
+   ?{measured:true,suite:'workflow-v1',passed:passes,total:rows.length}
+   :{measured:false,reason:'Task-specific quality evidence unavailable'},
+  signal_breakdown:{
+   quality:{value:quality,normalized:values[0],weight:weights[0],missing:quality===null},
+   cost:{estimated_usd:cost,normalized:values[1],weight:weights[1],missing:cost===null},
+   speed:{latency_ms:elapsed,normalized:values[2],weight:weights[2],missing:elapsed===null},
+   covered
+  },
+  weight_impact:{
+   dominant,
+   active:[
+    weights[0]>0?'quality':null,
+    weights[1]>0?'cost':null,
+    weights[2]>0?'speed':null
+   ].filter(Boolean)
+  },
+  missing_signals:missingSignals,
+  rank_reason:rankReason
+ };
+}
 export function recommend(models,task,evidence,weights){
  const eligible=models.filter(m=>m.status==='pass');
  const records=task==='workflow'?evidence.filter(r=>r.suite==='workflow-v1'&&eligible.some(m=>m.id===r.model)): [];
@@ -155,7 +201,13 @@ export function recommend(models,task,evidence,weights){
   const values=[quality,cost===null?null:1/(1+cost/.01),elapsed===null?null:1/(1+elapsed/1000)];
   const covered=weights.every((w,i)=>!w||values[i]!==null);
   const score=covered?values.reduce((s,v,i)=>s+weights[i]*(v??0),0)/weights.reduce((s,w)=>s+w,0):null;
-  return {id:m.id,score,reason:rows.length?passes+'/'+rows.length+' workflow checks passed · small sample':'Text chat compatible · task quality unmeasured',cost};
+  return {
+   id:m.id,
+   score,
+   reason:rows.length?passes+'/'+rows.length+' workflow checks passed · small sample':'Text chat compatible · task quality unmeasured',
+   cost,
+   explanation:explanationFor({model:m,rows,passes,quality,elapsed,cost,values,weights,covered})
+  };
  });
  return scored.sort((a,b)=>(b.score??-1)-(a.score??-1)||a.id.localeCompare(b.id));
 }

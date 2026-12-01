@@ -72,6 +72,7 @@ Clarify what was intentionally deferred to roadmap to show prioritization discip
 \begin{enumerate}
 \item User enters prompt and objective weights.
 \item System computes model eligibility and recommendation ranking.
+\item UI renders deterministic ``Why these models'' evidence for top candidates.
 \item User selects models (Pick my models or Suggest models).
 \item Service streams per-model output and metrics.
 \item User records preference and ratings (optional).
@@ -81,6 +82,18 @@ Clarify what was intentionally deferred to roadmap to show prioritization discip
 \begin{block}{Key UX Outcome}
 The user sees useful partial results even when some models fail or timeout.
 \end{block}
+
+---
+
+# UI Snapshot: Selection and Evidence
+
+![Selection and evidence view](screenshots/ui-selection-evidence.png){ width=95% }
+
+---
+
+# UI Snapshot: Comparison Output
+
+![Comparison results view](screenshots/ui-comparison-results.png){ width=95% }
 
 ---
 
@@ -140,6 +153,10 @@ Model is eligible only if access, text capability, and context/token constraints
 \begin{alertblock}{Trust Constraint}
 If a requested signal is missing, the composite is explicitly marked unmeasured.
 \end{alertblock}
+
+\begin{block}{User Confidence Layer}
+Top recommendations include deterministic explanation fields: constraint pass, evidence coverage, signal breakdown, weight impact, and rank reason.
+\end{block}
 
 ---
 

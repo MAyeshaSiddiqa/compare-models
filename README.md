@@ -10,6 +10,8 @@ Open http://localhost:8080. Start with the Workato-inspired ticket rule. Select 
 - Replay mode is fully reproducible with no secrets.
 - Live integration is reproducible with credentials (`DO_INFERENCE_KEY` and `REVIEW_PASSWORD`).
 
+Recommendations include a deterministic **Why these models** evidence panel that explains eligibility, measured versus unmeasured quality evidence, and how your selected quality/cost/speed weights influenced ordering.
+
 For interview reviewers: see [Design choices, tradeoffs, and roadmap](docs/interview-notes.md).
 
 ![Runtime architecture](docs/architecture.png)
@@ -21,6 +23,15 @@ For interview reviewers: see [Design choices, tradeoffs, and roadmap](docs/inter
 - [High-level design (HLD)](docs/hld.md)
 - [Low-level design (LLD)](docs/lld.md)
 - [Slide deck (markdown)](docs/slides.md)
+
+## UI snapshots
+Selection and evidence explanation view:
+
+![Selection and evidence view](docs/screenshots/ui-selection-evidence.png)
+
+Completed comparison view:
+
+![Comparison results view](docs/screenshots/ui-comparison-results.png)
 
 ## Live mode and configuration
 Set DO_INFERENCE_KEY and REVIEW_PASSWORD privately and use HTTPS outside localhost. Authenticate as reviewer. The app fetches GET /v1/models for access and joins it to model profiles. It forwards incremental text from POST /v1/chat/completions to the browser via NDJSON. Server URL: https://inference.do-ai.run/v1. Docs: https://docs.digitalocean.com/products/inference/how-to/use-chat-completions-api/

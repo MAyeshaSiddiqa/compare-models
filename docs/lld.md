@@ -29,7 +29,12 @@ Request:
 Response:
 - `models[]` with eligibility status/reason and token estimate
 - inferred `task`
-- ranked recommendations with rationale
+- ranked recommendations with rationale and deterministic `explanation` payload:
+  - `constraint_pass`
+  - `evidence_coverage`
+  - `signal_breakdown`
+  - `weight_impact`
+  - `rank_reason`
 
 ### `POST /api/compare`
 Request:
@@ -82,6 +87,7 @@ Persists opt-in ratings/preference (without prompt/output text) with idempotent 
 
 ## Frontend State Notes
 - Selection mode is explicit (`Pick my models` vs `Suggest models`) using segmented controls.
+- A dedicated **Why these models** panel renders explanation fields for top recommendations.
 - Compare run state tracks:
   - per-model queue/start/result/failure
   - timing metrics

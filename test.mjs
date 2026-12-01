@@ -20,8 +20,33 @@ test('workflow grader distinguishes conjunction from disjunction',()=>{
 test('measured recommendation and missing evidence',()=>{
  const models=fixtureCatalog.map(m=>({...m,status:'pass'}));
  const rows=cases.map(c=>({model:models[3].id,suite:'workflow-v1',case:c.id,pass:true,ms:100}));
- assert.equal(recommend(models,'workflow',rows,[1,0,0])[0].score,.8);
- assert.ok(recommend(models,'incident',rows,[1,0,0]).every(r=>r.score===null));
+ const workflow=recommend(models,'workflow',rows,[1,0,0]);
+ assert.equal(workflow[0].score,.8);
+ assert.equal(workflow[0].explanation.evidence_coverage.measured,true);
+ assert.equal(workflow[0].explanation.weight_impact.dominant,'quality');
+ const incident=recommend(models,'incident',rows,[1,0,0]);
+ assert.ok(incident.every(r=>r.score===null));
+ assert.ok(incident.every(r=>r.explanation.evidence_coverage.measured===false));
+ assert.ok(incident.every(r=>r.explanation.rank_reason.includes('unmeasured')));
+});
+test('weight impact and explanation track selected priorities',()=>{
+ const models=[
+  {id:'alpha',status:'pass',tokens:200,input:.1,output:.1},
+  {id:'beta',status:'pass',tokens:200,input:1,output:1}
+ ];
+ const ranked=recommend(models,'general',[],[0,100,0]);
+ assert.equal(ranked[0].id,'alpha');
+ assert.ok(ranked.every(r=>r.explanation.weight_impact.dominant==='cost'));
+ assert.ok(ranked.every(r=>r.explanation.signal_breakdown.cost.missing===false));
+});
+test('inspect includes deterministic explanation payload',async t=>{
+ const post=await app(t);
+ const inspect=await(await post('inspect',{prompt:presets[0].prompt,weights:[100,0,0]})).json();
+ const first=inspect.ranking[0];
+ assert.ok(first.explanation);
+ assert.equal(first.explanation.constraint_pass.ok,true);
+ assert.ok(Array.isArray(first.explanation.weight_impact.active));
+ assert.equal(typeof first.explanation.rank_reason,'string');
 });
 test('full eligible set streams once per candidate with queue and isolated results',async t=>{
  const post=await app(t,{workers:1});const prompt=presets[0].prompt;
