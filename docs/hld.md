@@ -9,10 +9,16 @@ Help users reduce model-selection uncertainty by comparing multiple model output
 flowchart LR
   user[Reviewer/User Browser] --> ui[Single-Page UI]
   ui --> api[Node HTTP Service]
+  api --> engine[Engine + Ranker]
+  engine --> heuristic[Heuristic scorer]
+  engine --> ltr[LTR artifact scorer]
   api --> infer[DigitalOcean Inference API]
   api --> catalog[Docs-Based Catalog Loader]
   api --> store[(SQLite or Postgres)]
   api --> logs[Structured JSON Logs]
+  evidence[(evidence.json)] --> train[Offline train/eval]
+  store --> train
+  train --> ltr
 ```
 
 ## Main Components
@@ -22,12 +28,15 @@ flowchart LR
 - **API Service (`server.mjs`)**
   - Serves static app files and JSON/NDJSON endpoints.
   - Enforces request validation, admission/capacity limits, and cancellation handling.
-- **Model/Ranking Engine (`engine.mjs`)**
+- **Model/Ranking Engine (`engine.mjs` + `ranker/`)**
   - Eligibility checks (access, context, token budget, text capability).
-  - Recommendation scoring with quality/cost/latency signal weighting.
+  - **Heuristic** composite: quality/cost/latency with explicit unmeasured handling.
+  - **Learning-to-rank**: pairwise-trained linear model (`train_ranker.mjs`); default deploy mode **hybrid** (60% LTR + 40% heuristic) with heuristic-only fallback if artifact missing.
   - Live generation adapter with bounded transient retries.
+- **Offline ML pipeline** (`build_training_set.mjs`, `train_ranker.mjs`, `eval_ranker.mjs`)
+  - Blended labels from workflow evidence + compare feedback; CI gates on NDCG, winner alignment, and cost-priority regression (see [ranker-rollout.md](ranker-rollout.md)).
 - **Persistence (`records.mjs`)**
-  - Idempotent write path for model requests and opt-in feedback records.
+  - Idempotent writes for model requests, opt-in feedback, and anonymous **compare-run** rows used for LTR training joins.
 
 ## External Integrations
 - **DigitalOcean Inference** (`/v1/models`, `/v1/chat/completions`) for live model calls.
@@ -45,6 +54,9 @@ flowchart LR
 3. **Feedback flow**
    - User optionally submits preference/ratings.
    - API writes idempotent record without raw prompt/output content.
+4. **Ranker refresh flow (offline)**
+   - Operator runs `build_training_set` → `train_ranker` → `eval_ranker`.
+   - Container image bakes a bootstrap artifact at build time; live retrain uses project `DATA_DIR` + `EVIDENCE_FILE`.
 
 ## Non-Functional Priorities
 - **Reliability**
@@ -60,3 +72,4 @@ flowchart LR
 - Single container service (port 8080), suitable for DigitalOcean App Platform.
 - Runtime secrets injected by environment variables.
 - Optional managed Postgres for durable persistence.
+- Default ranking env: `RANKER_MODE=hybrid`, `RANKER_ARTIFACT=/app/data/ranker-artifact.json` (see [ci-cd.md](ci-cd.md)).

@@ -20,18 +20,19 @@ Use this as speaker notes or convert to your preferred slide tool.
 
 ## Slide 3 - User Experience
 - Prompt input and model eligibility checks.
-- Pick my models or Suggest models shortlist.
-- Deterministic "Why these models" evidence panel explains ranking under current weights.
+- Pick my models or **Suggest models** shortlist (top-3 preselect).
+- **Why these models**: heuristic breakdown + hybrid LTR rationale (*ML blend applied*).
 - Streaming side-by-side outputs with per-model statuses.
-- Optional feedback capture for learning loop.
+- Compare-run and feedback capture for offline ranker retraining.
 
 ---
 
 ## Slide 4 - Architecture
 - Single Node service + SPA frontend.
+- **Hybrid ranker**: heuristic gate + optional LTR artifact (`ranker/`).
 - Live mode integrated with DigitalOcean Inference API.
 - Replay mode for deterministic demos/tests.
-- Structured logs and trace IDs for operability.
+- Structured logs, trace IDs, CI train/eval on deploy.
 
 ---
 
@@ -45,27 +46,28 @@ Use this as speaker notes or convert to your preferred slide tool.
 
 ## Slide 6 - Recommendation Approach
 - Eligibility gate first (access, modality, context, token budget).
-- Weighted ranking across quality, cost, and speed.
-- Explicit measured vs unmeasured evidence to avoid false confidence.
+- **Layer 1**: weighted heuristic (quality, cost, speed; unmeasured explicit).
+- **Layer 2**: pairwise LTR (blended evidence + feedback labels); default **hybrid** 60/40.
+- Explainability preserved: attributions + `fallback_used` if artifact missing.
 
 ---
 
 ## Slide 7 - Tradeoffs
-- Chose transparency and debuggability over heavy ML complexity.
-- Small evidence suite supports explainability, not full statistical certainty.
-- Limited scope for take-home; roadmap covers scale-up path.
+- Hybrid balances learned ordering with inspectable heuristic guardrails.
+- Small bootstrap training set until real compare/feedback volume.
+- Docs/catalog + SQLite/Postgres kept simple for take-home scope.
 
 ---
 
 ## Slide 8 - Roadmap
-- Phase 1: stronger benchmark coverage + confidence-aware ranking.
-- Phase 2: feedback-driven policy learning and controlled experiments.
-- Phase 3: policy-based routing and enterprise governance controls.
+- **Now**: production compare-run logging, CI eval gates, Docker hybrid default.
+- **Near**: more evidence suites, calibrated confidence, weekly retrain.
+- **Later**: policy routing, enterprise governance, optional bandit exploration.
 
 ---
 
 ## Slide 9 - Demo Path
 - Run tests: `node --test test.mjs`
-- Start app: `node server.mjs`
-- Open `http://localhost:8080`
-- Compare 2+ models on default preset, then in Suggest models mode.
+- Hybrid locally: `RANKER_MODE=hybrid RANKER_ARTIFACT=data/ranker-artifact.json node server.mjs`
+- Open `http://localhost:8080` → **Suggest models** → inspect **Why these models**
+- Ops: `node train_ranker.mjs` → `node eval_ranker.mjs` (see [ranker-rollout.md](ranker-rollout.md))

@@ -1,8 +1,8 @@
 # Learning-to-Rank Rollout and Evaluation
 
 ## Modes (`RANKER_MODE`)
-- `heuristic` (default): existing weighted evidence scorer.
-- `hybrid`: 60% ML dot-product score + 40% heuristic composite.
+- `heuristic`: weighted evidence scorer only (local dev without artifact).
+- `hybrid` (**Docker/CI default**): 60% ML dot-product score + 40% heuristic composite.
 - `ml`: artifact-only ranking (falls back to heuristic when artifact missing).
 
 ## Artifact (`RANKER_ARTIFACT`)

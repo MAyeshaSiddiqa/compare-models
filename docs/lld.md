@@ -4,9 +4,13 @@
 - `server.mjs`
   - HTTP server, endpoint routing, auth checks, stream orchestration, capacity controls.
 - `engine.mjs`
-  - Catalog parsing/loading, eligibility logic, recommendation scoring, generation adapters.
+  - Catalog parsing/loading, eligibility logic, `recommendHeuristic` + `recommend` (heuristic / hybrid / ml), generation adapters.
+- `ranker/`
+  - `features.mjs`, `score.mjs`, `train.mjs`, `artifact.mjs`, `schema.mjs` — feature extraction, inference, training, compare-run schema.
+- `train_ranker.mjs`, `build_training_set.mjs`, `eval_ranker.mjs`
+  - Offline dataset build, artifact training, acceptance reporting.
 - `records.mjs`
-  - Idempotent persistence for requests and feedback payloads.
+  - Idempotent persistence for requests, feedback, and `/api/compare-run` LTR events.
 - `public/app.js`
   - Client state machine for inspect/compare flows, NDJSON stream consumption.
 
@@ -20,6 +24,7 @@ Returns runtime mode and metadata:
 - limits (concurrency/rate/timeout)
 - reliability settings
 - catalog metadata
+- `ranking`: `mode`, `artifactLoaded`, `artifactVersion`, `trainedAt`, acceptance metadata
 
 ### `POST /api/inspect`
 Request:
@@ -35,6 +40,7 @@ Response:
   - `signal_breakdown`
   - `weight_impact`
   - `rank_reason`
+  - when LTR active: `ranking_method`, `ml_score`, `ml_confidence`, `feature_attribution_top`, `fallback_used`
 
 ### `POST /api/compare`
 Request:
@@ -89,8 +95,8 @@ Persists opt-in ratings/preference (without prompt/output text) with idempotent 
 
 ## Data Model (Persistence)
 - Logical record shape:
-  - `id` (submission UUID)
-  - `endpoint` (`/api/request` or `/api/feedback`)
+  - `id` (submission UUID, or compare **run** UUID for compare-run rows)
+  - `endpoint` (`/api/request`, `/api/feedback`, or `/api/compare-run`)
   - `payload` (validated JSON body)
   - created timestamp
 - Idempotent insert:
@@ -99,7 +105,7 @@ Persists opt-in ratings/preference (without prompt/output text) with idempotent 
 
 ## Frontend State Notes
 - Selection mode is explicit (`Pick my models` vs `Suggest models`) using segmented controls.
-- A dedicated **Why these models** panel renders explanation fields for top recommendations.
+- A dedicated **Why these models** panel renders explanation fields for top recommendations; hybrid mode appends **ML blend applied** to rank reason when active.
 - Compare run state tracks:
   - per-model queue/start/result/failure
   - timing metrics

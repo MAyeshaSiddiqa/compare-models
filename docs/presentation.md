@@ -45,6 +45,7 @@ Set context quickly: decision confidence is the product problem, not model novel
 \item Pick my models and Suggest models flows
 \item Streaming NDJSON lifecycle events
 \item Eligibility and recommendation scoring
+\item Offline learning-to-rank (hybrid suggest mode)
 \item Reliability and observability hardening
 \end{itemize}
 \end{block}
@@ -55,7 +56,7 @@ Set context quickly: decision confidence is the product problem, not model novel
 \item Full experiment backend
 \item Long-horizon analytics warehouse
 \item Multi-tenant RBAC and governance portal
-\item Online-learning recommendation policy
+\item Online bandit exploration in live traffic
 \end{itemize}
 \end{block}
 \end{column}
@@ -119,7 +120,7 @@ Single service container, environment-injected secrets, optional managed Postgre
 
 \begin{block}{HTTP API}
 \begin{itemize}
-\item `GET /api/config`: mode, limits, reliability, catalog metadata
+\item `GET /api/config`: mode, limits, reliability, catalog + ranking metadata
 \item `POST /api/inspect`: eligibility + ranking
 \item `POST /api/compare`: NDJSON stream
 \item `POST /api/request`: idempotent model request logging
@@ -155,8 +156,28 @@ If a requested signal is missing, the composite is explicitly marked unmeasured.
 \end{alertblock}
 
 \begin{block}{User Confidence Layer}
-Top recommendations include deterministic explanation fields: constraint pass, evidence coverage, signal breakdown, weight impact, and rank reason.
+Top recommendations include deterministic explanation fields: constraint pass, evidence coverage, signal breakdown, weight impact, and rank reason. Hybrid mode adds ML attributions and marks fallback when no artifact is loaded.
 \end{block}
+
+---
+
+# Learning-to-Rank Layer (Hybrid Default)
+
+\begin{block}{Training Signal}
+Pairwise preferences from blended workflow evidence (0.55) and compare feedback choices (0.45), joined via anonymous compare-run records.
+\end{block}
+
+\begin{block}{Model and Serving}
+\begin{itemize}
+\item Regularized logistic pairwise model on 13 features (cost, evidence, task, weights, heuristic norm)
+\item Deploy: \texttt{RANKER\_MODE=hybrid} — $0.6 \cdot s_{\mathrm{ml}} + 0.4 \cdot s_{\mathrm{heuristic}}$
+\item CI: \texttt{eval\_ranker.mjs} — NDCG@3, held-out task fold, winner alignment, cost regression
+\end{itemize}
+\end{block}
+
+\begin{alertblock}{PoC Constraint}
+Bootstrap artifact from replay until production feedback volume supports full retrain.
+\end{alertblock}
 
 ---
 
@@ -221,7 +242,7 @@ Lower sensitivity data footprint vs reduced depth for qualitative offline analys
 Decision & Benefit & Tradeoff \\
 \midrule
 Simple service topology & Fast build, easy review, low ops overhead & Not yet decomposed for large-scale multi-tenant traffic \\
-Explainable scoring & User trust and reviewer clarity & Lower modeling sophistication than learned ranking \\
+Hybrid heuristic + LTR & Learned suggest order with interpretable guardrails & Bootstrap training data; not yet calibrated online \\
 Docs-based catalog snapshot & Better realism than static list & Parser drift risk; requires fallback path \\
 Strict timeout with bounded retry & Resilience without runaway runtime & Slight tail-latency increase on transient errors \\
 \bottomrule
@@ -250,7 +271,7 @@ Strict timeout with bounded retry & Resilience without runaway runtime & Slight 
 \begin{block}{0-4 Weeks}
 \begin{itemize}
 \item Expand prompt-family benchmarks
-\item Confidence-aware ranking
+\item Weekly retrain from compare/feedback volume
 \item Evidence freshness SLAs
 \end{itemize}
 \end{block}
@@ -306,7 +327,8 @@ The implementation is intentionally scoped for reviewability today, with a concr
 # Appendix: Anticipated Reviewer Questions
 
 \begin{itemize}
-\item Why not a learned ranking model immediately?
+\item How does hybrid LTR differ from pure heuristic in the demo?
+\item Why pairwise linear model instead of LambdaMART?
 \item How are transient provider failures handled safely?
 \item How do you prevent false confidence when evidence is sparse?
 \item What first metric validates product value post-launch?

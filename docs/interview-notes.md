@@ -26,11 +26,11 @@ Customers face model-selection uncertainty ("Model FOMO"): they want confidence 
 - **Benefit**: improves robustness against temporary provider instability.
 - **Tradeoff**: slight increase in tail latency; mitigated by strict per-model timeout budget.
 
-### 3) Explainable Recommendation Signal
-- **Choice**: expose quality/cost/speed weighting with explicit "measured vs unmeasured" behavior.
-- **Benefit**: users understand why a model is suggested and where evidence is weak.
-- **Tradeoff**: recommendation quality depends on evidence freshness and suite coverage; unknowns are surfaced rather than hidden.
-- **Implementation detail**: the UI now renders a deterministic **Why these models** panel using structured explanation fields (constraint pass, evidence coverage, signal breakdown, weight impact, rank reason).
+### 3) Explainable Recommendation Signal (Heuristic + LTR)
+- **Choice**: keep a transparent **heuristic** composite (quality/cost/speed) and add an optional **learning-to-rank** layer (`RANKER_MODE`: `heuristic` | `hybrid` | `ml`).
+- **Benefit**: hybrid default improves suggest ordering using offline-trained pairwise model while preserving interpretable signals; users still see **Why these models** with ML fields (`ml_score`, attributions, `fallback_used`).
+- **Tradeoff**: bootstrap training data is sparse until compare/feedback volume grows; CI uses replay evidence + non-regression gates rather than claiming large online lift.
+- **Implementation detail**: UI **Suggest models** calls `recommend()` with hybrid blend (60% LTR dot-product, 40% heuristic); rank reason includes *ML blend applied* when hybrid is active.
 
 ### 4) Catalog Source Strategy
 - **Choice**: parse public DigitalOcean docs for model/pricing context at startup, with static fallback.
@@ -48,6 +48,8 @@ Customers face model-selection uncertainty ("Model FOMO"): they want confidence 
 - Failure classification (`timeout`, `rate_limited`, `network_error`, `upstream_error`, `canceled`) for clearer user messaging and operator triage.
 - Config metadata includes catalog source/fallback status and operational limits.
 - Recommendation payloads include deterministic explanation metadata that is visible in UI and export JSON for reviewer traceability.
+- `GET /api/config` exposes `ranking.mode` and artifact metadata for deploy verification.
+- Compare completions persist anonymous `compare-run-v1` rows for LTR retraining joins (no prompt text stored).
 
 ## Why These Choices Fit a Time-Boxed PoC
 - They increase confidence without adding heavy infrastructure dependencies.
@@ -55,22 +57,23 @@ Customers face model-selection uncertainty ("Model FOMO"): they want confidence 
 - They preserve a straightforward path from prototype to production service decomposition.
 
 ## Known Limitations
-- Recommendation confidence is still heuristic, not statistically calibrated.
+- LTR model is a small linear pairwise ranker, not LambdaMART or online learning; artifact is retrained from limited pairs in replay/bootstrap mode.
+- `ml_confidence` is a sigmoid of the score, not a calibrated posterior.
 - Evidence suite is intentionally small; it demonstrates mechanism, not full production validity.
 - No multi-tenant authorization model yet (single reviewer credential pattern in PoC).
 - No long-term telemetry warehouse or experiment analysis pipeline.
 
 ## Longer-Term Product Roadmap
 
-### Phase 1 (0-4 Weeks): Safer Decision Support
-- Expand benchmark suites by prompt family and risk class.
-- Add confidence intervals and "insufficient evidence" handling to rankings.
-- Enforce evidence freshness windows and stale-data warnings.
+### Phase 1 (0-4 Weeks): Safer Decision Support — **in progress**
+- **Done (PoC)**: offline LTR pipeline, hybrid serving, `eval_ranker` gates (NDCG@3, held-out fold, winner alignment, cost regression), CI/Docker bake.
+- **Next**: expand benchmark suites by prompt family; Wilson/evidence confidence in training labels; stale evidence warnings.
 
 ### Phase 2 (1-3 Months): Product Learning Loop
+- Retrain ranker on production compare-run + feedback volume (replace bootstrap pairs).
 - Add anonymized outcome analytics (acceptance, tie rate, follow-up correction rate).
-- Learn recommendation policy by prompt cluster and user objective.
 - Run controlled experiments vs baselines (cost-first, latency-first, fixed shortlist).
+- Optional contextual bandit on top-3 (documented, not enabled).
 
 ### Phase 3 (3-6 Months): Production Routing Capability
 - Add policy-driven recommendations (budget ceilings, latency SLOs, compliance constraints).
@@ -78,11 +81,12 @@ Customers face model-selection uncertainty ("Model FOMO"): they want confidence 
 - Support team-scoped governance and auditability for enterprise usage.
 
 ## What I Would Build Next With More Time
-- Confidence-calibrated ranking model trained on offline eval + human preference data.
+- Tree-based ranker (LambdaMART) and statistically calibrated confidence on hybrid output.
+- Automated weekly retrain from Postgres compare/feedback + evidence refresh.
 - Better multimodal task support and modality-aware eligibility/ranking.
 - First-class observability dashboards for run health, provider reliability, and recommendation outcomes.
 
 ## Explicit Out-of-Scope for This Pass
 - Full experimentation backend and long-horizon analytics store.
 - Multi-tenant authorization and enterprise policy administration.
-- Online-learning recommendation updates in production traffic.
+- Online-learning / bandit updates in production traffic (offline LTR only).

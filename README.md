@@ -14,11 +14,13 @@ Recommendations include a deterministic **Why these models** evidence panel that
 
 For interview reviewers: see [Design choices, tradeoffs, and roadmap](docs/interview-notes.md).
 
-![Runtime architecture](docs/architecture.png)
+![Runtime architecture](docs/architecture.png) — source: [architecture.dot](docs/architecture.dot) (includes LTR path; regenerate with `dot -Tpng docs/architecture.dot -o docs/architecture.png` if Graphviz is installed).
 
 ## Public review package
 - [Reviewer guide](docs/reviewer-guide.md)
 - [Interview notes: design choices and roadmap](docs/interview-notes.md)
+- [Learning-to-rank rollout and evaluation](docs/ranker-rollout.md)
+- [CI/CD and deployment](docs/ci-cd.md)
 - [Interview presentation pack (scripts + speaker notes)](docs/presentation.md)
 - [High-level design (HLD)](docs/hld.md)
 - [Low-level design (LLD)](docs/lld.md)
@@ -55,4 +57,4 @@ Place the project root in a private GitHub repository. Push reviewed main and in
 Browser test locally: start the fixture server, install Python Playwright and Chromium, then run `python tests/browser_smoke.py`. CHROMIUM_PATH can select an installed browser. For private staging, supply APP_URL and REVIEW_PASSWORD and run tests/live_smoke.py. It verifies rendered streaming and records five latency metrics in private-latency.json.
 
 ## Trade-offs and roadmap
-One bounded worker pool isolates slow candidates and preserves partial results. Token streaming permits immediate reading. Explicit task tags and a small evidence suite make ranking inspectable; unsupported tasks fall back to editable, unmeasured suggestions. Hold out entire prompt families to assess Success@k, shortlist regret and top-1 quality against cost-only and fixed baselines. Next: team-owned prompt suites, calibrated rankings, durable project-scoped persistence, shadow comparisons, opt-in preview and measured GA ramps. Prompt optimization is future work: compare a user-approved paraphrase with the original on the same models and held-out rubric.
+One bounded worker pool isolates slow candidates and preserves partial results. Token streaming permits immediate reading. Explicit task tags and a small evidence suite make ranking inspectable; unsupported tasks fall back to editable, unmeasured suggestions. **Suggest models** uses a hybrid ranker (heuristic + offline-trained LTR) with explainable **Why these models** output; `eval_ranker.mjs` gates NDCG@3, held-out folds, winner alignment, and cost-priority regression in CI. Next: richer training data from compare/feedback, calibrated confidence, team-owned prompt suites, shadow comparisons, and measured GA ramps. Prompt optimization is future work: compare a user-approved paraphrase with the original on the same models and held-out rubric.

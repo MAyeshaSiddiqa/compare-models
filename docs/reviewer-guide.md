@@ -6,6 +6,8 @@ This guide is intended for interview reviewers so the project can be evaluated q
 - Product and tradeoffs: [interview-notes.md](interview-notes.md)
 - System architecture: [hld.md](hld.md)
 - Request/response behavior and internals: [lld.md](lld.md)
+- **Learning-to-rank rollout and evaluation**: [ranker-rollout.md](ranker-rollout.md)
+- **CI/CD and deploy defaults**: [ci-cd.md](ci-cd.md)
 - Presentation source (LaTeX-style beamer markdown): [presentation.md](presentation.md)
 - Slide headlines only: [slides.md](slides.md)
 
@@ -20,11 +22,13 @@ pandoc docs/presentation.md -t beamer -o docs/presentation.pdf
 1. Use Node 22+.
 2. Run:
    - `node --test test.mjs`
-   - `node server.mjs`
+   - `node train_ranker.mjs` (optional; server also works heuristic-only)
+   - `RANKER_MODE=hybrid RANKER_ARTIFACT=data/ranker-artifact.json node server.mjs`
 3. Open `http://localhost:8080`.
-4. Use default preset prompt, select 2+ models, then run comparison.
+4. Click **Suggest models** and review **Why these models** (look for *ML blend applied*).
+5. Select 2+ models, then run comparison.
 
-Replay mode is deterministic and requires no inference key.
+Replay mode is deterministic and requires no inference key. `GET /api/config` should show `ranking.mode: hybrid` when artifact loads.
 
 ## Live Mode Run (Optional)
 1. Export:
@@ -37,6 +41,8 @@ Live mode uses DigitalOcean Inference and incurs billable provider usage.
 
 ## Suggested Evaluation Checklist
 - **UX clarity**: Can users understand recommendation confidence and failure reasons?
+- **LTR behavior**: Does hybrid suggest differ from pure heuristic when weights emphasize cost? Does fallback work without artifact?
+- **Offline quality**: Does `node eval_ranker.mjs` pass (NDCG, held-out, winner proxy, cost regression)?
 - **Reliability**: Are partial failures isolated? Do retries/timeouts behave safely?
 - **Observability**: Are trace IDs and structured logs available for debugging?
 - **Pragmatism**: Are tradeoffs explicit for PoC scope and production evolution?

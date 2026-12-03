@@ -37,6 +37,7 @@ Prefer transparent and debuggable behavior over black-box ranking confidence in 
 \item Pick my models and Suggest models flows
 \item Streaming NDJSON lifecycle events
 \item Eligibility and recommendation scoring
+\item Offline learning-to-rank (hybrid suggest mode)
 \item Reliability and observability hardening
 \end{itemize}
 \end{block}
@@ -47,7 +48,7 @@ Prefer transparent and debuggable behavior over black-box ranking confidence in 
 \item Full experiment backend
 \item Long-horizon analytics warehouse
 \item Multi-tenant RBAC and governance portal
-\item Online-learning recommendation policy
+\item Online bandit exploration in live traffic
 \end{itemize}
 \end{block}
 \end{columns}
@@ -98,7 +99,7 @@ Single service container, environment-injected secrets, optional managed Postgre
 \begin{frame}{API and Stream Contract}
 \begin{block}{HTTP API}
 \begin{itemize}
-\item \texttt{GET /api/config}: mode, limits, reliability, catalog metadata
+\item \texttt{GET /api/config}: mode, limits, reliability, catalog + ranking metadata
 \item \texttt{POST /api/inspect}: eligibility + ranking
 \item \texttt{POST /api/compare}: NDJSON stream
 \item \texttt{POST /api/request}: idempotent model request logging
@@ -132,7 +133,21 @@ If a requested signal is missing, the composite is explicitly marked unmeasured.
 \end{alertblock}
 
 \begin{block}{User Confidence Layer}
-Top recommendations include deterministic explanation fields: constraint pass, evidence coverage, signal breakdown, weight impact, and rank reason.
+Top recommendations include deterministic explanation fields: constraint pass, evidence coverage, signal breakdown, weight impact, and rank reason. Hybrid mode adds ML attributions and fallback flags.
+\end{block}
+\end{frame}
+
+\begin{frame}{Learning-to-Rank (Hybrid Default)}
+\begin{block}{Training Signal}
+Pairwise preferences from blended workflow evidence and compare feedback, joined via anonymous compare-run records.
+\end{block}
+
+\begin{block}{Serving}
+\begin{itemize}
+\item Pairwise logistic model on context, cost, evidence, task, weights, heuristic norm
+\item \texttt{RANKER\_MODE=hybrid}: $0.6\, s_{\mathrm{ml}} + 0.4\, s_{\mathrm{heuristic}}$
+\item \texttt{eval\_ranker.mjs}: NDCG@3, held-out fold, winner alignment, cost regression
+\end{itemize}
 \end{block}
 \end{frame}
 
@@ -189,7 +204,7 @@ Lower sensitivity data footprint vs reduced depth for qualitative offline analys
 Decision & Benefit & Tradeoff \\
 \midrule
 Simple service topology & Fast build, easy review, low ops overhead & Not yet decomposed for large-scale multi-tenant traffic \\
-Explainable scoring & User trust and reviewer clarity & Less sophisticated than learned ranking \\
+Hybrid heuristic + LTR & Learned suggest with interpretable guardrails & Bootstrap data; not yet online-calibrated \\
 Docs-based catalog snapshot & Better realism than static list & Parser drift risk; requires fallback path \\
 Strict timeout plus bounded retry & Resilience without runaway runtime & Slight tail-latency increase on transient errors \\
 \bottomrule
@@ -213,7 +228,7 @@ Strict timeout plus bounded retry & Resilience without runaway runtime & Slight 
 \begin{block}{0-4 Weeks}
 \begin{itemize}
 \item Expand prompt-family benchmarks
-\item Confidence-aware ranking
+\item Weekly retrain from compare/feedback
 \item Evidence freshness SLAs
 \end{itemize}
 \end{block}
@@ -262,7 +277,8 @@ The implementation is intentionally scoped for reviewability today, with a concr
 
 \begin{frame}{Appendix: Anticipated Reviewer Questions}
 \begin{itemize}
-\item Why not a learned ranking model immediately?
+\item How does hybrid LTR differ from heuristic in the demo?
+\item Why a pairwise linear ranker instead of LambdaMART?
 \item How are transient provider failures handled safely?
 \item How do you prevent false confidence when evidence is sparse?
 \item What first metric validates product value post-launch?
