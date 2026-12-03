@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {createApp} from './server.mjs';
-import {grade,presets,fixtureCatalog,settings,eligibility,recommend,cases} from './engine.mjs';
+import {grade,presets,fixtureCatalog,settings,eligibility,recommend,cases,replayEvidence} from './engine.mjs';
 import {syntheticTrainingBundle} from './ranker/train.mjs';
 import {validateArtifact} from './ranker/artifact.mjs';
+import {evaluateRanker,ACCEPTANCE} from './eval_ranker.mjs';
 async function app(t,opts={}){
  const dir=await mkdtemp(tmpdir()+'/compare-');
  const server=await createApp({dir,...opts});await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -153,6 +154,18 @@ test('learning-to-rank artifact ranks deterministically and hybrid preserves exp
  assert.ok(Array.isArray(m[0].explanation.feature_attribution_top));
  const hybrid=recommend(models,'workflow',evidence,[100,0,0],{rankerMode:'hybrid',ranker:artifact,promptLen:400});
  assert.equal(hybrid[0].explanation.ranking_method,'hybrid');
+});
+test('eval ranker report includes held-out and business checks',()=>{
+ const artifact=syntheticTrainingBundle();
+ const models=fixtureCatalog.map(m=>({...m,status:'pass',tokens:800,input:.25,output:.8}));
+ const report=evaluateRanker({artifact,models,evidence:replayEvidence(),heldOutTasks:['incident']});
+ assert.ok(report.acceptance.pass);
+ assert.deepEqual(report.ndcg3.heldout.heuristic.tasks,['incident']);
+ assert.equal(report.ndcg3.heldout.heuristic.fold_size,1);
+ assert.equal(report.winner_alignment.proxy.hybrid.samples,3);
+ assert.ok(Object.hasOwn(report.cost_priority,'hybrid'));
+ assert.ok(Object.values(report.acceptance.checks).every(Boolean));
+ assert.ok(ACCEPTANCE.costPriorityNoRegression);
 });
 test('ranker fallback when artifact missing',()=>{
  const models=fixtureCatalog.map(m=>({...m,status:'pass',tokens:800}));

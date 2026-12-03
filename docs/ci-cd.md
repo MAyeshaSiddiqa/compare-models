@@ -6,7 +6,7 @@ Triggered on pull requests and pushes to `main`.
 
 ### Test job
 1. `node --test test.mjs`
-2. `node train_ranker.mjs` then `node eval_ranker.mjs` (offline LTR gate)
+2. `node train_ranker.mjs` then `node eval_ranker.mjs` (NDCG@3, held-out fold, proxy/feedback winner alignment, cost-priority regression gate)
 3. `docker build` — image rebuilds the ranker artifact at build time and runs eval inside the image
 4. Container smoke: health check, `/api/config` confirms `ranking.mode=hybrid` and `ranking.artifactLoaded=true`
 5. Playwright fixture browser smoke (`tests/browser_smoke.py`)

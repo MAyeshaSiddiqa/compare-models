@@ -23,9 +23,16 @@ Run:
 
     node eval_ranker.mjs
 
-- **NDCG@3** on preset prompt families must be `>=` heuristic baseline (`minGain: 0` initially).
-- **Determinism**: identical inputs + artifact ⇒ identical ranking (covered in tests).
-- **Fallback**: `RANKER_MODE=ml` without artifact marks `fallback_used` and keeps heuristic order semantics.
+Optional: `HELD_OUT_TASKS=incident` (comma-separated task tags) and `DATA_DIR=./data` for real feedback alignment.
+
+Report sections:
+
+- **NDCG@3 (all presets)** — `ml` and `hybrid` must be `>=` heuristic (`minNdcgGain: 0`).
+- **NDCG@3 (held-out)** — default hold-out task `incident`; same non-regression gate on the fold.
+- **Winner alignment (proxy)** — workflow uses best evidence pass count; other tasks use heuristic top-1; `hybrid` top-1 and Success@3 rates must match or beat heuristic.
+- **Winner alignment (feedback)** — when SQLite has `/api/compare-run` + `/api/feedback` joins, compares modes on actual `choice`.
+- **Cost-priority** — weights `[0,100,0]`; `hybrid` top-1 cost utility must not regress vs heuristic.
+- **Determinism / fallback** — covered in `test.mjs`.
 
 ## Promotion path
 1. `heuristic` in production until artifact trained on project data.
