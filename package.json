@@ -1,1 +1,1 @@
-{"name":"model-trial","version":"1.0.0","private":true,"type":"module","engines":{"node":">=22"},"scripts":{"start":"node server.mjs","test":"node --test test.mjs"}}
+{"name":"model-trial","version":"1.0.0","private":true,"type":"module","engines":{"node":">=22"},"scripts":{"start":"node server.mjs","test":"node --test test.mjs","train-ranker":"node train_ranker.mjs","eval-ranker":"node eval_ranker.mjs","build-training-set":"node build_training_set.mjs"}}

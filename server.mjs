@@ -5,6 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {openRecords} from './records.mjs';
 import {randomUUID,timingSafeEqual,createHash} from 'node:crypto';
 import {settings,endpoint,presets,profiles,fixtureCatalog,replayEvidence,eligibility,taskOf,recommend,generate,reliability,loadCatalogSnapshot} from './engine.mjs';
+import {buildCompareRun,RECORD_KIND_COMPARE_RUN} from './ranker/schema.mjs';
 const files={'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/style.css':['style.css','text/css']};
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data));};
 const problem=(status,message)=>Object.assign(Error(message),{status});
@@ -32,7 +33,7 @@ function pool(limit){
  function next(){while(active<limit&&queue.length){const start=queue.shift();active++;start();}}
  return work=>new Promise((resolve,reject)=>{queue.push(async()=>{try{resolve(await work())}catch(e){reject(e)}finally{active--;next()}});next();});
 }
-export async function createApp({key='',password='',fetcher=fetch,dir='./data',managedStore=false,workers=3,registry=profiles,catalogMeta,countTokens,evidence=[],showCatalogInFixture=false}={}){
+export async function createApp({key='',password='',fetcher=fetch,dir='./data',managedStore=false,workers=3,registry=profiles,catalogMeta,countTokens,evidence=[],showCatalogInFixture=false,ranker=null,rankerMode='heuristic'}={}){
  if(key&&!password)throw Error('Live access requires REVIEW_PASSWORD.');
  if(!Number.isInteger(workers)||workers<1)throw Error('Invalid worker count.');
  const records=await openRecords(dir,managedStore);
@@ -84,7 +85,14 @@ export async function createApp({key='',password='',fetcher=fetch,dir='./data',m
     limits,
     reliability,
     catalog:registryMeta,
-    serverVersion
+    serverVersion,
+    ranking:{
+     mode:rankerMode,
+     artifactLoaded:Boolean(ranker),
+     artifactVersion:ranker?.version??null,
+     trainedAt:ranker?.trainedAt??null,
+     acceptance:{metric:'NDCG@3',minGain:0,hybridAlpha:0.6}
+    }
    });
    if(req.method!=='POST'||!['/api/inspect','/api/compare','/api/request','/api/feedback'].includes(req.url))throw problem(404,'Unknown endpoint');
    if(!req.headers['content-type']?.startsWith('application/json'))throw problem(415,'Expected JSON');
@@ -109,9 +117,12 @@ export async function createApp({key='',password='',fetcher=fetch,dir='./data',m
    if(req.url==='/api/inspect'){
     const weights=b.weights??[1,0,0];
     if(!Array.isArray(weights)||weights.length!==3||!weights.every(n=>Number.isFinite(n)&&n>=0&&n<=100)||!weights.some(Boolean))throw problem(400,'Choose at least one positive priority.');
-    const task=taskOf(b.prompt),ranking=recommend(models,task,key?evidence:replayEvidence(),weights);
+    const task=taskOf(b.prompt),ev=key?evidence:replayEvidence();
+    const ranking=recommend(models,task,ev,weights,{ranker,rankerMode,promptLen:Buffer.byteLength(b.prompt)});
     return json(res,200,{models,task,ranking});
    }
+   const cmpWeights=b.weights;
+   if(cmpWeights!==undefined&&(!Array.isArray(cmpWeights)||cmpWeights.length!==3||!cmpWeights.every(n=>Number.isFinite(n)&&n>=0&&n<=100)))throw problem(400,'Invalid compare weights.');
    if(!Array.isArray(b.models)||b.models.length<2||new Set(b.models).size!==b.models.length||!b.models.every(id=>models.some(m=>m.id===id&&m.status==='pass')))throw problem(400,'Select at least two distinct eligible models.');
    if(!key&&!presets.some(p=>p.prompt===b.prompt))throw problem(400,'Replay supports the supplied prompts. Configure live inference for custom prompts.');
    const now=Date.now();while(starts.length&&starts[0]<now-60000)starts.shift();
@@ -122,8 +133,11 @@ export async function createApp({key='',password='',fetcher=fetch,dir='./data',m
     const emit=e=>{if(!res.destroyed)res.write(JSON.stringify(e)+'\n');};
     res.writeHead(200,{'Content-Type':'application/x-ndjson','X-Accel-Buffering':'no'});
     const run=randomUUID(),trace=randomUUID(),entered=performance.now();
+    const task=taskOf(b.prompt),weights=cmpWeights??[100,0,0];
+    const rankingIds=Array.isArray(b.ranking_ids)?b.ranking_ids.filter(id=>typeof id==='string'):null;
     emit({type:'start',run,trace,settings,mode:key?'live':'fixture',capacity:{activeRuns:runs,maxConcurrentRuns:limits.maxConcurrentRuns,recentStarts:starts.length,maxStartsPerMinute:limits.maxStartsPerMinute,workers}});
     logEvent('comparison.start',{trace,run,mode:key?'live':'fixture',models:b.models.length,activeRuns:runs,recentStarts:starts.length});
+    const outcomes={};
     await Promise.all(b.models.map(id=>work(async()=>{
      if(cancel.signal.aborted)return;
      const queue_ms=performance.now()-entered;emit({type:'dispatch',id,queue_ms});
@@ -131,13 +145,20 @@ export async function createApp({key='',password='',fetcher=fetch,dir='./data',m
      try{
       const result=await generate({model:models.find(m=>m.id===id),prompt:b.prompt,key,fetcher,signal,onText:text=>emit({type:'delta',id,text})});
       emit({type:'result',id,result});
+      outcomes[id]={state:'complete',completion_ms:Math.round(result.completion_ms),cost_available:result.cost_usd!==null};
       logEvent('comparison.model_complete',{trace,run,id,attempts:result.attempts,queue_ms:Math.round(queue_ms),ttft_ms:result.backend_ttft_ms===null?null:Math.round(result.backend_ttft_ms),completion_ms:Math.round(result.completion_ms),input_tokens:result.input,output_tokens:result.output,cost_available:result.cost_usd!==null});
      }catch(e){
       const failure=classifyFailure(e,signal);
       emit({type:'failed',id,error:failure.message,error_kind:failure.kind});
+      outcomes[id]={state:'failed',error_kind:failure.kind};
       logEvent('comparison.model_failed',{trace,run,id,error_kind:failure.kind,error:failure.message,queue_ms:Math.round(queue_ms)});
      }
     })));
+    const runPayload=buildCompareRun({
+     run,trace,mode:key?'live':'fixture',task,prompt_len:Buffer.byteLength(b.prompt),
+     weights,guided:Boolean(b.guided),models:b.models,ranking_ids:rankingIds,outcomes
+    });
+    try{await records.save(run,RECORD_KIND_COMPARE_RUN,JSON.stringify(runPayload));}catch(e){logEvent('comparison.run_record_failed',{trace,run,error:e.message});}
     emit({type:'done'});res.end();
     logEvent('comparison.done',{trace,run});
    }finally{runs--;}
@@ -160,6 +181,9 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   registry=snapshot.profiles;
   catalogMeta=snapshot.metadata;
  }
- const server=await createApp({key:process.env.DO_INFERENCE_KEY,password:process.env.REVIEW_PASSWORD,dir:process.env.DATA_DIR,managedStore:process.env.RECORD_STORE==='postgres',workers:Number(process.env.WORKERS||3),countTokens,registry,catalogMeta,evidence:await fileJSON(process.env.EVIDENCE_FILE,[]),showCatalogInFixture:process.env.SHOW_DOCS_CATALOG_IN_FIXTURE!=='0'});
+ const {loadRankerArtifact}=await import('./ranker/artifact.mjs');
+ const rankerMode=['heuristic','ml','hybrid'].includes(process.env.RANKER_MODE)?process.env.RANKER_MODE:'heuristic';
+ const ranker=await loadRankerArtifact(process.env.RANKER_ARTIFACT);
+ const server=await createApp({key:process.env.DO_INFERENCE_KEY,password:process.env.REVIEW_PASSWORD,dir:process.env.DATA_DIR,managedStore:process.env.RECORD_STORE==='postgres',workers:Number(process.env.WORKERS||3),countTokens,registry,catalogMeta,evidence:await fileJSON(process.env.EVIDENCE_FILE,[]),showCatalogInFixture:process.env.SHOW_DOCS_CATALOG_IN_FIXTURE!=='0',ranker,rankerMode});
  server.listen(Number(process.env.PORT||8080));
 }

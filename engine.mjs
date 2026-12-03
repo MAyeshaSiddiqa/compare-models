@@ -1,4 +1,6 @@
 import {setTimeout as sleep} from 'node:timers/promises';
+import {rankWithMl,blendHybrid} from './ranker/score.mjs';
+import {cases,casePrompt} from './suite.mjs';
 export const endpoint = 'https://inference.do-ai.run/v1';
 export const settings = {max_tokens:512, stream:true};
 export const reliability = {maxAttempts:3,baseBackoffMs:180,maxBackoffMs:1200};
@@ -108,12 +110,7 @@ export const presets=[
  {name:'Scribe · Workflow documentation',task:'guide',prompt:'Turn this activity log into a guide for a new teammate: open Settings, select Members, invite Priya as Viewer. The invitation expires, so resend it. Separate the normal flow from the recovery step.'},
  {name:'Traversal · Incident investigation',task:'incident',prompt:'Summarize impact, cite evidence for a leading hypothesis, and suggest the next check. 09:00 deployment begins. 09:02 upstream timeouts rise. 09:03 checkout errors increase. No per-version breakdown is available.'}
 ];
-export const cases=[
- {id:'release',fields:['reviewed','tested'],op:'all',action:'release'},
- {id:'reminder',fields:['overdue','flagged'],op:'any',action:'notify'},
- {id:'archive',fields:['closed','exported'],op:'all',action:'archive'}
-];
-export function casePrompt(c){return 'Create a workflow. Use '+c.op+' of '+c.fields.join(', ')+' to trigger action '+c.action+'. '+contract;}
+export {cases,casePrompt} from './suite.mjs';
 export function grade(text,c){
  try{
   const x=JSON.parse(text);
@@ -149,7 +146,7 @@ function dominantWeight(weights){
  const leaders=labels.filter((_,i)=>weights[i]===max&&weights[i]>0);
  return leaders.length===1?leaders[0]:'balanced';
 }
-function explanationFor({model,rows,passes,quality,elapsed,cost,values,weights,covered}){
+function explanationFor({model,rows,passes,quality,elapsed,cost,values,weights,covered,ml}){
  const missingSignals=[
   weights[0]&&quality===null?'quality':null,
   weights[1]&&cost===null?'cost':null,
@@ -185,10 +182,17 @@ function explanationFor({model,rows,passes,quality,elapsed,cost,values,weights,c
    ].filter(Boolean)
   },
   missing_signals:missingSignals,
-  rank_reason:rankReason
+  rank_reason:rankReason,
+  ...(ml?{
+   ranking_method:ml.ranking_method,
+   ml_score:ml.ml_score,
+   ml_confidence:ml.ml_confidence,
+   feature_attribution_top:ml.feature_attribution_top,
+   fallback_used:ml.fallback_used
+  }:{})
  };
 }
-export function recommend(models,task,evidence,weights){
+function recommendHeuristic(models,task,evidence,weights){
  const eligible=models.filter(m=>m.status==='pass');
  const records=task==='workflow'?evidence.filter(r=>r.suite==='workflow-v1'&&eligible.some(m=>m.id===r.model)): [];
  const complete=eligible.filter(m=>cases.every(c=>records.some(r=>r.model===m.id&&r.case===c.id)));
@@ -210,6 +214,57 @@ export function recommend(models,task,evidence,weights){
   };
  });
  return scored.sort((a,b)=>(b.score??-1)-(a.score??-1)||a.id.localeCompare(b.id));
+}
+export function recommend(models,task,evidence,weights,opts={}){
+ const {ranker=null,rankerMode='heuristic',promptLen=0}=opts;
+ const heuristic=recommendHeuristic(models,task,evidence,weights);
+ if(rankerMode==='heuristic'||!ranker){
+  return heuristic.map(r=>({...r,explanation:{...r.explanation,ranking_method:'heuristic',fallback_used:!ranker&&rankerMode!=='heuristic'}}));
+ }
+ const mlRows=rankWithMl({models,task,evidence,weights,promptLen,artifact:ranker,heuristicRanking:heuristic});
+ if(rankerMode==='ml'){
+  const byId=new Map(heuristic.map(r=>[r.id,r]));
+  return mlRows.map(m=>{
+   const base=byId.get(m.id);
+   return {
+    id:m.id,
+    score:m.ml_score,
+    reason:(base?.reason??'ML ranking')+' · learning-to-rank score',
+    cost:base?.cost,
+    explanation:explanationFor({
+     model:models.find(x=>x.id===m.id),
+     ...heuristicExplainPayload(base,models,task,evidence,weights),
+     ml:{ranking_method:'ml',ml_score:m.ml_score,ml_confidence:m.ml_confidence,feature_attribution_top:m.attributions,fallback_used:false}
+    })
+   };
+  });
+ }
+ return blendHybrid(heuristic,mlRows,0.6).map(r=>{
+  const base=heuristic.find(h=>h.id===r.id);
+  return {...r,reason:(base?.reason??'')+' · hybrid heuristic+ML',
+   explanation:{...base.explanation,
+    ranking_method:'hybrid',
+    ml_score:r.ml_score,
+    ml_confidence:r.ml_confidence,
+    feature_attribution_top:r.feature_attribution_top,
+    fallback_used:false,
+    rank_reason:base.explanation.rank_reason+' ML blend applied.'}};
+ });
+}
+function heuristicExplainPayload(base,models,task,evidence,weights){
+ if(!base)return {model:{status:'pass'},rows:[],passes:0,quality:null,elapsed:null,cost:null,values:[null,null,null],weights,covered:false};
+ const m=models.find(x=>x.id===base.id);
+ const eligible=models.filter(x=>x.status==='pass');
+ const records=task==='workflow'?evidence.filter(r=>r.suite==='workflow-v1'&&eligible.some(x=>x.id===r.model)): [];
+ const complete=eligible.filter(x=>cases.every(c=>records.some(r=>r.model===x.id&&r.case===c.id)));
+ const rows=complete.includes(m)?cases.map(c=>records.find(r=>r.model===m.id&&r.case===c.id)): [];
+ const passes=rows.filter(r=>r.pass===true).length;
+ const quality=rows.length?(passes+1)/(rows.length+2):null;
+ const elapsed=rows.length&&rows.every(r=>Number.isFinite(r.ms))?rows.reduce((s,r)=>s+r.ms,0)/rows.length:null;
+ const cost=base.cost;
+ const values=base.explanation?.signal_breakdown?[base.explanation.signal_breakdown.quality.value,base.explanation.signal_breakdown.cost.normalized,base.explanation.signal_breakdown.speed.normalized]:[quality,cost===null?null:1/(1+cost/.01),elapsed===null?null:1/(1+elapsed/1000)];
+ const covered=base.explanation?.signal_breakdown?.covered??weights.every((w,i)=>!w||values[i]!==null);
+ return {model:m,rows,passes,quality,elapsed,cost,values,weights,covered};
 }
 function fixtureText(prompt,id){
  const i=fixtureCatalog.findIndex(x=>x.id===id);

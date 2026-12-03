@@ -137,7 +137,7 @@ async function compare(){
  for(const id of ids){createCard(id);trial.rows[id]={state:'queued',answer:''};}
  let successes=0,ended=false;
  try{
-  const r=await post('compare',{prompt:trial.prompt,models:ids},abort.signal);
+  const r=await post('compare',{prompt:trial.prompt,models:ids,weights:trial.weights,guided, ranking_ids:inspection?.ranking?.map(x=>x.id)},abort.signal);
   let buffer='';const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();
   while(true){const {value,done}=await reader.read();if(done)break;buffer+=value;let cut;
    while((cut=buffer.indexOf('\n'))>=0){const e=JSON.parse(buffer.slice(0,cut));buffer=buffer.slice(cut+1);

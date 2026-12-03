@@ -4,6 +4,8 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {createApp} from './server.mjs';
 import {grade,presets,fixtureCatalog,settings,eligibility,recommend,cases} from './engine.mjs';
+import {syntheticTrainingBundle} from './ranker/train.mjs';
+import {validateArtifact} from './ranker/artifact.mjs';
 async function app(t,opts={}){
  const dir=await mkdtemp(tmpdir()+'/compare-');
  const server=await createApp({dir,...opts});await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -138,6 +140,44 @@ test('provider text reaches the HTTP client before upstream completion',async t=
  try{while(!received.includes('"type":"delta"'))received+=(await reader.read()).value;assert.ok(!received.includes('"type":"done"'));}
  finally{release();}
  while(!(await reader.read()).done){}
+});
+test('learning-to-rank artifact ranks deterministically and hybrid preserves explanations',()=>{
+ const artifact=syntheticTrainingBundle();
+ assert.ok(validateArtifact(artifact));
+ const models=fixtureCatalog.map(m=>({...m,status:'pass',tokens:800,input:.25,output:.8}));
+ const evidence=models.flatMap(m=>cases.map(c=>({model:m.id,suite:'workflow-v1',case:c.id,pass:true,ms:100+cases.indexOf(c)})));
+ const h=recommend(models,'workflow',evidence,[100,0,0],{rankerMode:'heuristic'});
+ const m=recommend(models,'workflow',evidence,[100,0,0],{rankerMode:'ml',ranker:artifact,promptLen:400});
+ assert.deepEqual(m,recommend(models,'workflow',evidence,[100,0,0],{rankerMode:'ml',ranker:artifact,promptLen:400}));
+ assert.ok(m[0].explanation.ranking_method==='ml');
+ assert.ok(Array.isArray(m[0].explanation.feature_attribution_top));
+ const hybrid=recommend(models,'workflow',evidence,[100,0,0],{rankerMode:'hybrid',ranker:artifact,promptLen:400});
+ assert.equal(hybrid[0].explanation.ranking_method,'hybrid');
+});
+test('ranker fallback when artifact missing',()=>{
+ const models=fixtureCatalog.map(m=>({...m,status:'pass',tokens:800}));
+ const ranked=recommend(models,'workflow',[],[100,0,0],{rankerMode:'ml',ranker:null});
+ assert.ok(ranked.every(r=>r.explanation.fallback_used));
+});
+test('compare run metadata persists for training joins',async t=>{
+ const dir=await mkdtemp(tmpdir()+'/compare-');
+ const server=await createApp({dir});await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ t.after(async()=>{await new Promise(r=>server.close(r));await rm(dir,{recursive:true,force:true});});
+ const post=(path,b)=>fetch('http://127.0.0.1:'+server.address().port+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+ const prompt=presets[0].prompt;
+ const {models,ranking}=await (await post('inspect',{prompt,weights:[100,0,0]})).json();
+ const ids=models.filter(m=>m.status==='pass').slice(0,2).map(m=>m.id);
+ const ev=(await(await post('compare',{prompt,models:ids,weights:[100,0,0],guided:true,ranking_ids:ranking.map(r=>r.id)})).text()).trim().split('\n').map(JSON.parse);
+ const run=ev.find(e=>e.type==='start').run;
+ const {DatabaseSync}=await import('node:sqlite');
+ const {resolve}=await import('node:path');
+ const db=new DatabaseSync(resolve(dir,'records.sqlite'));
+ const row=db.prepare('SELECT kind,payload FROM comparison_records WHERE id=?').get(run);
+ assert.equal(row.kind,'/api/compare-run');
+ const payload=JSON.parse(row.payload);
+ assert.equal(payload.schema,'compare-run-v1');
+ assert.deepEqual(payload.weights,[100,0,0]);
+ db.close();
 });
 test('identical model request survives server restart',async()=>{
  const dir=await mkdtemp(tmpdir()+'/restart-');const id=crypto.randomUUID();

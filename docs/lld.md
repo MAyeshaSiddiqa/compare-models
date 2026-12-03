@@ -40,6 +40,8 @@ Response:
 Request:
 - `prompt: string`
 - `models: string[]` (2+ unique eligible model IDs)
+- optional `weights: [quality, cost, speed]` (stored for LTR training joins)
+- optional `guided: boolean`, `ranking_ids: string[]` (suggest-mode context, no prompt text stored)
 
 Response (NDJSON stream):
 - `start` (run ID, trace ID, mode, capacity, settings)
@@ -66,6 +68,16 @@ Persists opt-in ratings/preference (without prompt/output text) with idempotent 
   - cost and speed transforms
   - user-provided weights
 - Missing requested signal marks score as unmeasured.
+- Optional learning-to-rank (`RANKER_MODE`, `RANKER_ARTIFACT`):
+  - Pairwise logistic trainer (`train_ranker.mjs`) on blended evidence + feedback labels.
+  - Feature vector includes context margin, cost, evidence quality/latency, task flags, weights, heuristic norm.
+  - Inference in `recommend()` via `ranker/score.mjs`; explanations add `ml_score`, `ml_confidence`, `feature_attribution_top`.
+  - Rollout details: [ranker-rollout.md](ranker-rollout.md).
+
+## LTR Training Data
+- `POST /api/compare` persists anonymous `compare-run-v1` rows (`/api/compare-run`) keyed by run UUID.
+- Payload: task, weights, guided flag, model IDs, optional `ranking_ids`, per-model outcomes (no prompt text).
+- Feedback rows join on `payload.run` for pairwise preference construction (`build_training_set.mjs`).
 
 ## Reliability Behavior
 - Per-model generation timeout via `AbortSignal.timeout`.
