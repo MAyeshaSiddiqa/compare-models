@@ -1,5 +1,22 @@
 # Compare Models
-A runnable Inference Engine comparison workbench for model-selection decisions. Node 22.13+ (or Node 24). No npm install required for replay or the core server.
+A runnable Inference Engine comparison workbench for model-selection decisions.
+
+## Python backend (recommended)
+Python 3.9+ with a thin static UI in `public/` (`app.js` calls the same JSON / NDJSON API).
+
+```bash
+python3 -m pip install -r requirements.txt
+python3 train_ranker.py data/ranker-artifact.json   # optional; fixture mode works without it
+export MODEL_CATALOG_SOURCE=static                  # offline fixture catalog
+python3 -m compare_models                           # or: python3 -m uvicorn compare_models.server:app --port 8080
+python3 -m pytest tests/test_backend.py -q
+python3 tests/browser_smoke.py                      # server must be running on :8080
+```
+
+One-shot E2E (pytest + server + Playwright): `bash scripts/run_python_e2e.sh`
+
+## Node backend (legacy)
+Node 22.13+ (or Node 24). No npm install required for replay or the core server.
 
     node --test test.mjs
     node server.mjs

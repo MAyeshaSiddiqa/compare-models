@@ -1,3 +1,4 @@
+/** Thin client: static UI calling the Python (or Node) JSON / NDJSON API. */
 const el=id=>document.getElementById(id);
 function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n;}
 const checked=new Set();

@@ -15,7 +15,7 @@ with sync_playwright() as p:
     page.locator("#run").click()
     page.get_by_text("Workflow check failed", exact=False).first.wait_for()
     page.locator("#winner option[value=tie]").wait_for(state="attached")
-    assert page.locator("#cards article").count() == 4
+    assert page.locator("#cards article").count() == 5
     page.locator("#winner").select_option("tie")
     page.locator("#feedback").click()
     page.get_by_text("Feedback saved", exact=False).wait_for()
@@ -26,6 +26,7 @@ with sync_playwright() as p:
     for index in (0, 1, 2):
         page.locator("#preset").select_option(index=index)
         page.locator("#guide").click()
+        page.locator("#selectionState").filter(has_text="Suggest models is active").wait_for()
         page.get_by_text("3 suggested", exact=False).wait_for()
         assert page.locator("#models input:checked").count() == 3
         page.locator("#run").click()
