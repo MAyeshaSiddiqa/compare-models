@@ -11,6 +11,7 @@ if [[ ! -f "$RANKER_ARTIFACT" ]]; then
 fi
 
 python3 -m pytest tests/test_backend.py -q
+python3 eval_ranker.py
 python3 -m uvicorn compare_models.server:app --host 127.0.0.1 --port 8080 &
 PID=$!
 trap 'kill $PID 2>/dev/null || true' EXIT

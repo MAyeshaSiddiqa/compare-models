@@ -10,7 +10,7 @@ digraph comparison {
  heuristic[label="Heuristic score\nquality / cost / speed"];
  ranker[label="LTR artifact\nhybrid or ml mode",fillcolor="#e8f4ea"];
  evidence[label="Versioned workflow outcomes"];
- train[label="train_ranker.mjs\npairwise logistic",fillcolor="#f5f0e8"];
+ train[label="train_ranker.py\npairwise logistic",fillcolor="#f5f0e8"];
  records[label="Compare-run + feedback\nSQLite or Postgres"];
  run[label="Revalidate and queue selected models"];
  provider[label="DigitalOcean chat completions"];

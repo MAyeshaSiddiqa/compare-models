@@ -103,9 +103,9 @@ The user sees useful partial results even when some models fail or timeout.
 \begin{block}{Core Components}
 \begin{itemize}
 \item SPA frontend (`public/`) for prompt, selection, and result interpretation
-\item Node API service (`server.mjs`) for validation, orchestration, and streaming
-\item Engine module (`engine.mjs`) for eligibility, ranking, and provider adapters
-\item Persistence layer (`records.mjs`) for idempotent request/feedback records
+\item Python API service (`compare_models/server.py`) for validation, orchestration, and streaming
+\item Engine module (`compare_models/engine.py`) for eligibility, ranking, and provider adapters
+\item Persistence layer (`compare_models/records.py`) for idempotent request/feedback records
 \item External providers: DigitalOcean Inference APIs and docs-based catalog snapshot
 \end{itemize}
 \end{block}
@@ -171,7 +171,7 @@ Pairwise preferences from blended workflow evidence (0.55) and compare feedback 
 \begin{itemize}
 \item Regularized logistic pairwise model on 13 features (cost, evidence, task, weights, heuristic norm)
 \item Deploy: \texttt{RANKER\_MODE=hybrid} — $0.6 \cdot s_{\mathrm{ml}} + 0.4 \cdot s_{\mathrm{heuristic}}$
-\item CI: \texttt{eval\_ranker.mjs} — NDCG@3, held-out task fold, winner alignment, cost regression
+\item CI: \texttt{eval\_ranker.py} — NDCG@3, held-out task fold, winner alignment, cost regression
 \end{itemize}
 \end{block}
 
@@ -301,13 +301,13 @@ Strict timeout with bounded retry & Resilience without runaway runtime & Slight 
 # How to Run the Demo
 
 \begin{block}{Replay Mode}
-\texttt{node --test test.mjs} \\
-\texttt{node server.mjs} \\
+\texttt{python -m pytest tests/test\_backend.py -q} \\
+\texttt{python -m compare\_models} \\
 Open \texttt{http://localhost:8080}
 \end{block}
 
 \begin{block}{Live Mode (Optional)}
-Set \texttt{DO\_INFERENCE\_KEY} and \texttt{REVIEW\_PASSWORD}, then run \texttt{node server.mjs}.
+Set \texttt{DO\_INFERENCE\_KEY} and \texttt{REVIEW\_PASSWORD}, then run \texttt{python -m compare\_models}.
 \end{block}
 
 ---

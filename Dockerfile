@@ -1,15 +1,19 @@
-FROM node:22-alpine
+FROM python:3.12-slim
 WORKDIR /app
-RUN apk add --no-cache postgresql-client
-RUN mkdir -p /app/data && chown node:node /app/data
-COPY package.json engine.mjs server.mjs records.mjs evaluate.mjs suite.mjs ./
-COPY train_ranker.mjs eval_ranker.mjs build_training_set.mjs ./
-COPY ranker ./ranker
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends postgresql-client \
+ && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+COPY compare_models ./compare_models
 COPY public ./public
-RUN node train_ranker.mjs && node eval_ranker.mjs
+COPY train_ranker.py eval_ranker.py build_training_set.py evaluate.py ./
+RUN mkdir -p /app/data \
+ && python train_ranker.py \
+ && python eval_ranker.py
 ENV PORT=8080
 ENV RANKER_MODE=hybrid
 ENV RANKER_ARTIFACT=/app/data/ranker-artifact.json
+ENV MODEL_CATALOG_SOURCE=static
 EXPOSE 8080
-USER node
-CMD ["node","server.mjs"]
+CMD ["python", "-m", "compare_models"]

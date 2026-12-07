@@ -10,15 +10,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-python@v5
         with:
-          node-version: '22'
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
       - name: Unit tests
-        run: node --test test.mjs
+        run: python -m pytest tests/test_backend.py -q
       - name: Train and evaluate learning-to-rank artifact
         run: |
-          node train_ranker.mjs
-          node eval_ranker.mjs
+          python train_ranker.py
+          python eval_ranker.py
       - name: Build container image
         run: docker build -t model-trial .
       - name: Smoke test container
@@ -27,6 +29,7 @@ jobs:
           docker run --detach --name smoke --publish 8080:8080 \
             -e RANKER_MODE=hybrid \
             -e RANKER_ARTIFACT=/app/data/ranker-artifact.json \
+            -e MODEL_CATALOG_SOURCE=static \
             model-trial
           for i in $(seq 1 30); do
             if curl --fail --silent http://localhost:8080/healthz >/dev/null; then

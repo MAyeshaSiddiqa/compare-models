@@ -8,7 +8,7 @@ Help users reduce model-selection uncertainty by comparing multiple model output
 ```mermaid
 flowchart LR
   user[Reviewer/User Browser] --> ui[Single-Page UI]
-  ui --> api[Node HTTP Service]
+  ui --> api[Python FastAPI Service]
   api --> engine[Engine + Ranker]
   engine --> heuristic[Heuristic scorer]
   engine --> ltr[LTR artifact scorer]
@@ -25,17 +25,17 @@ flowchart LR
 - **Frontend (`public/`)**
   - Prompt entry, model selection, recommendation toggles, streaming result cards.
   - Displays run health (trace, mode, capacity), failure reasons, and metadata badges.
-- **API Service (`server.mjs`)**
+- **API Service (`compare_models/server.py`)**
   - Serves static app files and JSON/NDJSON endpoints.
   - Enforces request validation, admission/capacity limits, and cancellation handling.
-- **Model/Ranking Engine (`engine.mjs` + `ranker/`)**
+- **Model/Ranking Engine (`compare_models/engine.py` + `compare_models/ranker/`)**
   - Eligibility checks (access, context, token budget, text capability).
   - **Heuristic** composite: quality/cost/latency with explicit unmeasured handling.
-  - **Learning-to-rank**: pairwise-trained linear model (`train_ranker.mjs`); default deploy mode **hybrid** (60% LTR + 40% heuristic) with heuristic-only fallback if artifact missing.
+  - **Learning-to-rank**: pairwise-trained linear model (`train_ranker.py`); default deploy mode **hybrid** (60% LTR + 40% heuristic) with heuristic-only fallback if artifact missing.
   - Live generation adapter with bounded transient retries.
-- **Offline ML pipeline** (`build_training_set.mjs`, `train_ranker.mjs`, `eval_ranker.mjs`)
+- **Offline ML pipeline** (`build_training_set.py`, `train_ranker.py`, `eval_ranker.py`)
   - Blended labels from workflow evidence + compare feedback; CI gates on NDCG, winner alignment, and cost-priority regression (see [ranker-rollout.md](ranker-rollout.md)).
-- **Persistence (`records.mjs`)**
+- **Persistence (`compare_models/records.py`)**
   - Idempotent writes for model requests, opt-in feedback, and anonymous **compare-run** rows used for LTR training joins.
 
 ## External Integrations

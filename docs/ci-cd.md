@@ -5,8 +5,8 @@
 Triggered on pull requests and pushes to `main`.
 
 ### Test job
-1. `node --test test.mjs`
-2. `node train_ranker.mjs` then `node eval_ranker.mjs` (NDCG@3, held-out fold, proxy/feedback winner alignment, cost-priority regression gate)
+1. `python -m pytest tests/test_backend.py -q`
+2. `python train_ranker.py` then `python eval_ranker.py` (NDCG@3, held-out fold, proxy/feedback winner alignment, cost-priority regression gate)
 3. `docker build` — image rebuilds the ranker artifact at build time and runs eval inside the image
 4. Container smoke: health check, `/api/config` confirms `ranking.mode=hybrid` and `ranking.artifactLoaded=true`
 5. Playwright fixture browser smoke (`tests/browser_smoke.py`)
@@ -23,12 +23,15 @@ Requires repository variables `DO_APP_ID`, `DO_APP_URL` and secrets `DIGITALOCEA
 
 | Variable | Default in image |
 |----------|------------------|
+| `PORT` | `8080` |
 | `RANKER_MODE` | `hybrid` |
 | `RANKER_ARTIFACT` | `/app/data/ranker-artifact.json` |
+| `MODEL_CATALOG_SOURCE` | `static` (fixture catalog at build; live deploy should override or load docs) |
 
-Override in App Platform if you promote to `ml` after review. Image rebuild retrains the bootstrap ranker unless you mount a custom artifact volume.
+## Local parity
 
-## Operator checklist before first deploy
-- App listens on port **8080**, health path `/healthz`
-- Set `REVIEW_PASSWORD` (required for live mode; config check uses basic auth on deploy)
-- Optional live: `DO_INFERENCE_KEY`, `EVIDENCE_FILE`, `RECORD_STORE=postgres` + `PG*`
+```bash
+python -m pytest tests/test_backend.py -q
+python train_ranker.py && python eval_ranker.py
+docker build -t model-trial .
+```

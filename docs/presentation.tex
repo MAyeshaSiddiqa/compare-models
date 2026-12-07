@@ -84,9 +84,9 @@ The user sees useful partial results even when some models fail or timeout.
 \begin{block}{Core Components}
 \begin{itemize}
 \item SPA frontend (\texttt{public/}) for prompt, selection, and result interpretation
-\item Node API service (\texttt{server.mjs}) for validation, orchestration, and streaming
-\item Engine module (\texttt{engine.mjs}) for eligibility, ranking, and provider adapters
-\item Persistence layer (\texttt{records.mjs}) for idempotent request/feedback records
+\item Python API service (\texttt{compare\_models/server.py}) for validation, orchestration, and streaming
+\item Engine module (\texttt{compare\_models/engine.py}) for eligibility, ranking, and provider adapters
+\item Persistence layer (\texttt{compare\_models/records.py}) for idempotent request/feedback records
 \item External integrations: DigitalOcean Inference APIs and docs-based catalog snapshot
 \end{itemize}
 \end{block}
@@ -146,7 +146,7 @@ Pairwise preferences from blended workflow evidence and compare feedback, joined
 \begin{itemize}
 \item Pairwise logistic model on context, cost, evidence, task, weights, heuristic norm
 \item \texttt{RANKER\_MODE=hybrid}: $0.6\, s_{\mathrm{ml}} + 0.4\, s_{\mathrm{heuristic}}$
-\item \texttt{eval\_ranker.mjs}: NDCG@3, held-out fold, winner alignment, cost regression
+\item \texttt{eval\_ranker.py}: NDCG@3, held-out fold, winner alignment, cost regression
 \end{itemize}
 \end{block}
 \end{frame}
@@ -255,13 +255,13 @@ Strict timeout plus bounded retry & Resilience without runaway runtime & Slight 
 
 \begin{frame}{How to Run the Demo}
 \begin{block}{Replay Mode}
-\texttt{node --test test.mjs}\\
-\texttt{node server.mjs}\\
+\texttt{python -m pytest tests/test\_backend.py -q}\\
+\texttt{python -m compare\_models}\\
 Open \texttt{http://localhost:8080}
 \end{block}
 
 \begin{block}{Live Mode (Optional)}
-Set \texttt{DO\_INFERENCE\_KEY} and \texttt{REVIEW\_PASSWORD}, then run \texttt{node server.mjs}.
+Set \texttt{DO\_INFERENCE\_KEY} and \texttt{REVIEW\_PASSWORD}, then run \texttt{python -m compare\_models}.
 \end{block}
 \end{frame}
 

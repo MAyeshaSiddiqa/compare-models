@@ -1,15 +1,15 @@
 # Low-Level Design (LLD)
 
 ## Module Boundaries
-- `server.mjs`
+- `compare_models/server.py`
   - HTTP server, endpoint routing, auth checks, stream orchestration, capacity controls.
-- `engine.mjs`
-  - Catalog parsing/loading, eligibility logic, `recommendHeuristic` + `recommend` (heuristic / hybrid / ml), generation adapters.
-- `ranker/`
-  - `features.mjs`, `score.mjs`, `train.mjs`, `artifact.mjs`, `schema.mjs` — feature extraction, inference, training, compare-run schema.
-- `train_ranker.mjs`, `build_training_set.mjs`, `eval_ranker.mjs`
-  - Offline dataset build, artifact training, acceptance reporting.
-- `records.mjs`
+- `compare_models/engine.py`
+  - Catalog parsing/loading, eligibility logic, heuristic + hybrid + ml `recommend`, generation adapters.
+- `compare_models/ranker/`
+  - `features.py`, `score.py`, `train.py`, `artifact.py`, `schema.py`, `bootstrap.py` — features, inference, training, compare-run schema.
+- `train_ranker.py`, `build_training_set.py`, `eval_ranker.py`
+  - Offline dataset build, artifact training, acceptance reporting (CLI wrappers under repo root).
+- `compare_models/records.py`
   - Idempotent persistence for requests, feedback, and `/api/compare-run` LTR events.
 - `public/app.js`
   - Client state machine for inspect/compare flows, NDJSON stream consumption.
@@ -75,15 +75,15 @@ Persists opt-in ratings/preference (without prompt/output text) with idempotent 
   - user-provided weights
 - Missing requested signal marks score as unmeasured.
 - Optional learning-to-rank (`RANKER_MODE`, `RANKER_ARTIFACT`):
-  - Pairwise logistic trainer (`train_ranker.mjs`) on blended evidence + feedback labels.
+  - Pairwise logistic trainer (`train_ranker.py`) on blended evidence + feedback labels.
   - Feature vector includes context margin, cost, evidence quality/latency, task flags, weights, heuristic norm.
-  - Inference in `recommend()` via `ranker/score.mjs`; explanations add `ml_score`, `ml_confidence`, `feature_attribution_top`.
+  - Inference in `recommend()` via `compare_models/ranker/score.py`; explanations add `ml_score`, `ml_confidence`, `feature_attribution_top`.
   - Rollout details: [ranker-rollout.md](ranker-rollout.md).
 
 ## LTR Training Data
 - `POST /api/compare` persists anonymous `compare-run-v1` rows (`/api/compare-run`) keyed by run UUID.
 - Payload: task, weights, guided flag, model IDs, optional `ranking_ids`, per-model outcomes (no prompt text).
-- Feedback rows join on `payload.run` for pairwise preference construction (`build_training_set.mjs`).
+- Feedback rows join on `payload.run` for pairwise preference construction (`build_training_set.py`).
 
 ## Reliability Behavior
 - Per-model generation timeout via `AbortSignal.timeout`.

@@ -67,7 +67,7 @@ Use this as speaker notes or convert to your preferred slide tool.
 ---
 
 ## Slide 9 - Demo Path
-- Run tests: `node --test test.mjs`
-- Hybrid locally: `RANKER_MODE=hybrid RANKER_ARTIFACT=data/ranker-artifact.json node server.mjs`
+- Run tests: `python -m pytest tests/test_backend.py -q`
+- Hybrid locally: `RANKER_MODE=hybrid RANKER_ARTIFACT=data/ranker-artifact.json python -m compare_models`
 - Open `http://localhost:8080` → **Suggest models** → inspect **Why these models**
-- Ops: `node train_ranker.mjs` → `node eval_ranker.mjs` (see [ranker-rollout.md](ranker-rollout.md))
+- Ops: `python train_ranker.py` → `python eval_ranker.py` (see [ranker-rollout.md](ranker-rollout.md))

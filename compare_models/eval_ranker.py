@@ -200,6 +200,11 @@ def evaluate_ranker(
             <= (cost["heuristic"]["top1_cost_usd"] or float("inf"))
         ),
     }
+    if feedback_cases:
+        checks["feedback_hybrid_top1_vs_heuristic"] = (
+            winner["feedback"]["hybrid"]["top1_hit_rate"] >= winner["feedback"]["heuristic"]["top1_hit_rate"]
+        )
+
     return {
         "acceptance": {"pass": all(checks.values()), "checks": checks},
         "ndcg3": ndcg,
@@ -207,3 +212,74 @@ def evaluate_ranker(
         "cost_priority": cost,
         "rollout": {"heuristic": "baseline", "hybrid": "default_staging", "ml": "reviewer_signoff"},
     }
+
+
+def load_feedback_cases(data_dir: str | None) -> list:
+    if not data_dir:
+        return []
+    db_path = Path(data_dir) / "records.sqlite"
+    if not db_path.is_file():
+        return []
+    from compare_models.ranker.schema import validate_compare_run, validate_feedback_payload
+
+    db = sqlite3.connect(db_path)
+    try:
+        rows = db.execute("SELECT kind, payload FROM comparison_records").fetchall()
+    finally:
+        db.close()
+    runs = [
+        json.loads(payload)
+        for kind, payload in rows
+        if kind == "/api/compare-run" and validate_compare_run(json.loads(payload))
+    ]
+    feedback_by_run = {}
+    for kind, payload in rows:
+        if kind != "/api/feedback" or not validate_feedback_payload(payload):
+            continue
+        p = json.loads(payload)
+        feedback_by_run[p["run"]] = p
+    cases = []
+    for run in runs:
+        fb = feedback_by_run.get(run["run"])
+        if not fb or fb.get("choice") in ("abstain", "tie"):
+            continue
+        if fb["choice"] not in run["models"]:
+            continue
+        cases.append(
+            {
+                "task": run["task"],
+                "weights": run["weights"],
+                "prompt_len": run["prompt_len"],
+                "winner": fb["choice"],
+                "models": run["models"],
+            }
+        )
+    return cases
+
+
+def main(argv: list[str] | None = None) -> int:
+    import os
+    import sys
+
+    from compare_models.ranker.artifact import load_ranker_artifact
+
+    artifact = load_ranker_artifact(os.environ.get("RANKER_ARTIFACT", "data/ranker-artifact.json"))
+    if not artifact:
+        print("No artifact", file=sys.stderr)
+        return 1
+    models = [{**m, "status": "pass", "tokens": 800, "input": 0.25, "output": 0.8} for m in fixture_catalog]
+    held_out = [t.strip() for t in os.environ.get("HELD_OUT_TASKS", "incident").split(",") if t.strip()]
+    feedback = load_feedback_cases(os.environ.get("DATA_DIR", "./data"))
+    report = evaluate_ranker(
+        artifact=artifact,
+        models=models,
+        evidence=replay_evidence(),
+        held_out_tasks=held_out,
+        feedback_cases=feedback,
+    )
+    print(json.dumps(report, indent=2))
+    return 0 if report["acceptance"]["pass"] else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
